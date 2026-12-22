@@ -1627,6 +1627,12 @@ function saveState(){
 const $ = s => document.querySelector(s);
 const $$ = s => Array.from(document.querySelectorAll(s));
 const esc = s => String(s==null?"":s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+/* A photo may only ever be an inline image the app itself produced. Anything
+   else — a remote URL, a quote, an event handler — is dropped, so a crafted
+   share link or backup file cannot inject markup through the src attribute. */
+const PHOTO_RE = /^data:image\/(?:png|jpe?g|webp|gif|avif);base64,[A-Za-z0-9+/]+={0,2}$/;
+const photoSrc = p => (typeof p === "string" && PHOTO_RE.test(p)) ? p : "";
+const cleanPhotos = list => (Array.isArray(list)?list:[]).map(photoSrc).filter(Boolean).slice(0,7);
 function toast(msg){ const el=$("#toast"); el.textContent=msg; el.classList.add("show"); clearTimeout(el._t); el._t=setTimeout(()=>el.classList.remove("show"),2200); }
 function busy(on,txt){ $("#busy").classList.toggle("on",!!on); if(txt) $("#busyTxt").textContent=txt; }
 function calcAge(dob){ if(!dob) return ""; const d=new Date(dob), n=new Date(); if(isNaN(d)) return ""; let a=n.getFullYear()-d.getFullYear(); const m=n.getMonth()-d.getMonth(); if(m<0||(m===0&&n.getDate()<d.getDate())) a--; return a>0&&a<130 ? a : ""; }
@@ -1740,7 +1746,7 @@ function renderPhotoSlots(){
   state.photos.forEach((p,i)=>{
     const d=document.createElement("div");
     d.className="photo-slot"+(i===0?" primary":"");
-    d.innerHTML=`<img src="${p}" alt=""><button class="rm" title="${esc(tL(L,"removePhoto"))}">×</button>`;
+    d.innerHTML=`<img src="${esc(photoSrc(p))}" alt=""><button class="rm" title="${esc(tL(L,"removePhoto"))}">×</button>`;
     d.querySelector(".rm").onclick=()=>{ state.photos.splice(i,1); saveState(); renderPhotoSlots(); renderDoc(); };
     grid.appendChild(d);
   });
@@ -1943,7 +1949,7 @@ function renderDoc(){
   if(state.invocation) html+=`<div class="doc-invocation">॥ श्री गणेशाय नमः ॥</div>`;
   html+=`<div class="doc-head${state.banner!=="none"?" has-banner":""}">
     ${headDeco()}
-    <div class="photo">${PH()[0]?`<img src="${PH()[0]}" alt="">`:esc(tL(lang,"primaryPhoto"))}</div>
+    <div class="photo">${PH()[0]?`<img src="${esc(photoSrc(PH()[0]))}" alt="">`:esc(tL(lang,"primaryPhoto"))}</div>
     <div class="id">
       <h2>${esc(name||tL(lang,"f_name"))}</h2>
       ${subline?`<div class="sub">${esc(subline)}</div>`:""}
@@ -1961,7 +1967,7 @@ function renderDoc(){
   });
   if(PH().length>1){
     html+=`<div class="sec"><div class="sec-title">${esc(tL(lang,"secPhotos"))}${motifDivider()}</div><div class="doc-photos">`;
-    PH().slice(1,7).forEach(p=>{ html+=`<img src="${p}" alt="">`; });
+    PH().slice(1,7).forEach(p=>{ html+=`<img src="${esc(photoSrc(p))}" alt="">`; });
     html+=`</div></div>`;
   }
   html+=`<div class="doc-foot">${esc(tL(lang,"docFooter"))}</div>`;
@@ -2584,7 +2590,7 @@ function loadJsonFile(file){
   r.onload=()=>{
     try{
       const p=JSON.parse(r.result); const s=p.state||p;
-      state.data=s.data||{}; state.photos=s.photos||[];
+      state.data=s.data||{}; state.photos=cleanPhotos(s.photos);
       state.lang=s.lang||state.lang; state.docLang=s.docLang||state.lang;
       state.template=s.template||state.template; state.accent=s.accent||""; state.font=s.font||"serif"; state.motif=s.motif||state.motif;
       state.invocation=s.invocation!==false;
@@ -2653,7 +2659,7 @@ function tryLoadFromHash(){
   if(!json) return false;
   let p; try{ p=JSON.parse(json); }catch(e){ return false; }
   readOnly=true;
-  state.data=p.d||{}; state.photos=p.ph||[];
+  state.data=p.d||{}; state.photos=cleanPhotos(p.ph);
   state.showIncome=!!(p.s&&p.s.i); state.showContact=!!(p.s&&p.s.c); state.showHoroscope=!!(p.s&&p.s.h);
   state.template=p.t||"patta"; state.accent=p.a||""; state.font=p.f||"serif"; state.motif=p.m||"vine";
   state.invocation=!!p.v;
